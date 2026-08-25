@@ -5,14 +5,11 @@
 //    (choose "test mode" to start, or use the rules in README.md).
 // 5. Save this file, commit, and push. That's it — no other code changes needed.
 
-// Import the functions you need from the SDKs you need
-import { initializeApp } from "firebase/app";
-import { getAnalytics } from "firebase/analytics";
-// TODO: Add SDKs for Firebase products that you want to use
-// https://firebase.google.com/docs/web/setup#available-libraries
+// Import the functions you need from the Firebase CDN (must match the version used in app.js)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 // Your web app's Firebase configuration
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyAbzW9wSaOuFrxgBAZL9go4VXDIMhalFJE",
   authDomain: "sonic-crossworlds.firebaseapp.com",
@@ -25,4 +22,6 @@ const firebaseConfig = {
 
 // Initialize Firebase
 const app = initializeApp(firebaseConfig);
-const analytics = getAnalytics(app);
+
+// Initialize Firestore and export it so app.js can use it
+export const db = getFirestore(app);

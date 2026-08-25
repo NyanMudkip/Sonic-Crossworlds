@@ -1,8 +1,17 @@
 import { db } from "./firebase-config.js";
+import {
+  collection,
+  addDoc,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  query,
+  orderBy,
+  serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
 /* ---------- Firebase setup ---------- */
-firebase.initializeApp(firebaseConfig);
-const db = firebase.firestore();
-const racesRef = db.collection("races");
+const racesRef = collection(db, "races");
 
 let races = []; // live in-memory copy of every race document
 
@@ -235,7 +244,8 @@ function showToast(message) {
 }
 
 /* ---------- Firestore sync ---------- */
-racesRef.orderBy("createdAt", "desc").onSnapshot(
+onSnapshot(
+  query(racesRef, orderBy("createdAt", "desc")),
   (snapshot) => {
     races = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     renderAll();
@@ -289,14 +299,14 @@ document.getElementById("race-form").addEventListener("submit", async (e) => {
   submitBtn.disabled = true;
 
   try {
-    await racesRef.add({
+    await addDoc(racesRef, {
       player,
       track,
       timeText,
       seconds,
       date,
       notes: "",
-      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      createdAt: serverTimestamp(),
     });
     form.reset();
     document.getElementById("f-date").valueAsDate = new Date();
@@ -316,7 +326,7 @@ document.getElementById("log-body").addEventListener("click", async (e) => {
   const id = btn.dataset.id;
   if (!confirm("Delete this race entry? This can't be undone.")) return;
   try {
-    await racesRef.doc(id).delete();
+    await deleteDoc(doc(db, "races", id));
     showToast("Entry deleted");
   } catch (err) {
     console.error(err);
