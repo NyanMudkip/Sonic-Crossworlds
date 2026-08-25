@@ -1,0 +1,348 @@
+/* ---------- Firebase setup ---------- */
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const racesRef = db.collection("races");
+
+let races = []; // live in-memory copy of every race document
+
+/* ---------- Time parsing / formatting ---------- */
+// Accepts "M:SS.mmm" (minutes, colon, seconds, optional decimal ms).
+function parseTime(text) {
+  if (!text) return null;
+  const match = String(text).trim().match(/^(\d+):([0-5]?\d(?:\.\d+)?)$/);
+  if (!match) return null;
+  const minutes = parseInt(match[1], 10);
+  const seconds = parseFloat(match[2]);
+  if (isNaN(minutes) || isNaN(seconds)) return null;
+  return minutes * 60 + seconds;
+}
+
+function formatSeconds(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds - m * 60;
+  const sStr = s.toFixed(3).padStart(6, "0");
+  return `${m}:${sStr}`;
+}
+
+/* ---------- Ranking math ---------- */
+// Returns { [player]: { [track]: bestSeconds } }
+function computeBestTimes(raceList) {
+  const best = {};
+  for (const r of raceList) {
+    if (!best[r.player]) best[r.player] = {};
+    if (best[r.player][r.track] === undefined || r.seconds < best[r.player][r.track]) {
+      best[r.player][r.track] = r.seconds;
+    }
+  }
+  return best;
+}
+
+// Standard competition ranking (ties share a rank; next rank skips accordingly).
+function rankTrack(entries) {
+  // entries: [{player, seconds}], sorted ascending by seconds
+  const sorted = [...entries].sort((a, b) => a.seconds - b.seconds);
+  const ranked = [];
+  let rank = 0;
+  let seen = 0;
+  let lastSeconds = null;
+  for (const e of sorted) {
+    seen += 1;
+    if (lastSeconds === null || e.seconds !== lastSeconds) {
+      rank = seen;
+      lastSeconds = e.seconds;
+    }
+    ranked.push({ ...e, rank });
+  }
+  return ranked;
+}
+
+function computeTrackRankings(best) {
+  // { [track]: [{player, seconds, rank}] }
+  const byTrack = {};
+  for (const player of Object.keys(best)) {
+    for (const track of Object.keys(best[player])) {
+      if (!byTrack[track]) byTrack[track] = [];
+      byTrack[track].push({ player, seconds: best[player][track] });
+    }
+  }
+  const result = {};
+  for (const track of Object.keys(byTrack)) {
+    result[track] = rankTrack(byTrack[track]);
+  }
+  return result;
+}
+
+function computeAverageRanks(trackRankings) {
+  // { [player]: { avg, tracksPlayed } }
+  const totals = {};
+  for (const track of Object.keys(trackRankings)) {
+    for (const entry of trackRankings[track]) {
+      if (!totals[entry.player]) totals[entry.player] = { sum: 0, count: 0 };
+      totals[entry.player].sum += entry.rank;
+      totals[entry.player].count += 1;
+    }
+  }
+  const result = {};
+  for (const player of Object.keys(totals)) {
+    result[player] = {
+      avg: totals[player].sum / totals[player].count,
+      tracksPlayed: totals[player].count,
+    };
+  }
+  return result;
+}
+
+/* ---------- Rendering ---------- */
+const medalClass = (rank) => (rank === 1 ? "is-gold" : rank === 2 ? "is-silver" : rank === 3 ? "is-bronze" : "");
+
+function renderLeaderboard() {
+  const best = computeBestTimes(races);
+  const trackRankings = computeTrackRankings(best);
+  const avgRanks = computeAverageRanks(trackRankings);
+
+  const players = Object.keys(avgRanks).sort((a, b) => avgRanks[a].avg - avgRanks[b].avg);
+
+  const list = document.getElementById("leaderboard-list");
+  const empty = document.getElementById("leaderboard-empty");
+  list.innerHTML = "";
+
+  if (players.length === 0) {
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+
+  players.forEach((player, i) => {
+    const rank = i + 1;
+    const row = document.createElement("div");
+    row.className = `lb-row ${medalClass(rank)}`;
+    row.innerHTML = `
+      <span class="lb-row__rank ${rank === 1 ? "lb-row__rank--ring" : ""}">${rank}</span>
+      <span class="lb-row__name">${escapeHtml(player)}</span>
+      <span class="lb-row__meta">${avgRanks[player].tracksPlayed} track${avgRanks[player].tracksPlayed === 1 ? "" : "s"}</span>
+      <span class="lb-row__avg">${avgRanks[player].avg.toFixed(2)}</span>
+    `;
+    list.appendChild(row);
+  });
+}
+
+function renderTrackRankings(filterText = "") {
+  const best = computeBestTimes(races);
+  const trackRankings = computeTrackRankings(best);
+  const container = document.getElementById("tracks-list");
+  const empty = document.getElementById("tracks-empty");
+  container.innerHTML = "";
+
+  const activeTracks = ALL_TRACKS.filter((t) => trackRankings[t]);
+  const filtered = activeTracks.filter((t) =>
+    t.toLowerCase().includes(filterText.trim().toLowerCase())
+  );
+
+  if (activeTracks.length === 0) {
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+
+  if (filtered.length === 0) {
+    const p = document.createElement("p");
+    p.className = "empty-state";
+    p.textContent = "No tracks match that search.";
+    container.appendChild(p);
+    return;
+  }
+
+  for (const track of filtered) {
+    const entries = trackRankings[track].sort((a, b) => a.rank - b.rank);
+    const card = document.createElement("div");
+    card.className = "track-card";
+    card.innerHTML = `
+      <h3 class="track-card__title">${escapeHtml(track)}</h3>
+      <div class="track-card__rows">
+        ${entries
+          .map(
+            (e) => `
+          <div class="track-card__row ${medalClass(e.rank)}">
+            <span class="track-card__rank">${e.rank}</span>
+            <span class="track-card__name">${escapeHtml(e.player)}</span>
+            <span class="track-card__time">${formatSeconds(e.seconds)}</span>
+          </div>`
+          )
+          .join("")}
+      </div>
+    `;
+    container.appendChild(card);
+  }
+}
+
+function renderLog() {
+  const body = document.getElementById("log-body");
+  const empty = document.getElementById("log-empty");
+  body.innerHTML = "";
+
+  const sorted = [...races].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+
+  if (sorted.length === 0) {
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+
+  for (const r of sorted) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(r.date || "")}</td>
+      <td>${escapeHtml(r.player)}</td>
+      <td>${escapeHtml(r.track)}</td>
+      <td class="mono">${formatSeconds(r.seconds)}</td>
+      <td class="log-notes">${escapeHtml(r.notes || "")}</td>
+      <td><button class="log-delete" data-id="${r.id}" aria-label="Delete this entry">✕</button></td>
+    `;
+    body.appendChild(tr);
+  }
+}
+
+function renderPlayerDatalist() {
+  const names = [...new Set(races.map((r) => r.player))].sort();
+  const list = document.getElementById("player-list");
+  list.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
+}
+
+function renderAll() {
+  renderLeaderboard();
+  renderTrackRankings(document.getElementById("track-search").value);
+  renderLog();
+  renderPlayerDatalist();
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* ---------- Toast ---------- */
+let toastTimer = null;
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.add("is-visible");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 2400);
+}
+
+/* ---------- Firestore sync ---------- */
+racesRef.orderBy("createdAt", "desc").onSnapshot(
+  (snapshot) => {
+    races = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+    renderAll();
+  },
+  (err) => {
+    console.error(err);
+    showToast("Couldn't connect — check firebase-config.js");
+  }
+);
+
+/* ---------- Form: populate track select ---------- */
+const trackSelect = document.getElementById("f-track");
+for (const group of TRACK_GROUPS) {
+  const optgroup = document.createElement("optgroup");
+  optgroup.label = group.cup;
+  for (const track of group.tracks) {
+    const opt = document.createElement("option");
+    opt.value = track;
+    opt.textContent = track;
+    optgroup.appendChild(opt);
+  }
+  trackSelect.appendChild(optgroup);
+}
+
+/* ---------- Form: default date to today ---------- */
+document.getElementById("f-date").valueAsDate = new Date();
+
+/* ---------- Form: submit ---------- */
+document.getElementById("race-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const errorEl = document.getElementById("form-error");
+  errorEl.textContent = "";
+
+  const player = form.player.value.trim();
+  const track = form.track.value;
+  const timeText = form.time.value.trim();
+  const date = form.date.value;
+
+  const seconds = parseTime(timeText);
+  if (seconds === null) {
+    errorEl.textContent = "Time needs to be in M:SS.mmm format, e.g. 1:32.456";
+    return;
+  }
+  if (!player) {
+    errorEl.textContent = "Enter a driver name.";
+    return;
+  }
+
+  const submitBtn = form.querySelector(".hero__submit");
+  submitBtn.disabled = true;
+
+  try {
+    await racesRef.add({
+      player,
+      track,
+      timeText,
+      seconds,
+      date,
+      notes: "",
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    form.reset();
+    document.getElementById("f-date").valueAsDate = new Date();
+    showToast(`Logged ${player} — ${track} — ${timeText}`);
+  } catch (err) {
+    console.error(err);
+    errorEl.textContent = "Couldn't save — check your Firebase setup in firebase-config.js";
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+/* ---------- Log: delete ---------- */
+document.getElementById("log-body").addEventListener("click", async (e) => {
+  const btn = e.target.closest(".log-delete");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  if (!confirm("Delete this race entry? This can't be undone.")) return;
+  try {
+    await racesRef.doc(id).delete();
+    showToast("Entry deleted");
+  } catch (err) {
+    console.error(err);
+    showToast("Couldn't delete — try again");
+  }
+});
+
+/* ---------- Track search ---------- */
+document.getElementById("track-search").addEventListener("input", (e) => {
+  renderTrackRankings(e.target.value);
+});
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll(".tab").forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.classList.remove("is-active");
+      t.setAttribute("aria-selected", "false");
+    });
+    document.querySelectorAll(".panel").forEach((p) => {
+      p.classList.remove("is-active");
+      p.hidden = true;
+    });
+    tabBtn.classList.add("is-active");
+    tabBtn.setAttribute("aria-selected", "true");
+    const panel = document.getElementById(`panel-${tabBtn.dataset.tab}`);
+    panel.classList.add("is-active");
+    panel.hidden = false;
+  });
+});
