@@ -1,3 +1,4 @@
+import { db } from "./firebase-config.js";
 /* ---------- Firebase setup ---------- */
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
