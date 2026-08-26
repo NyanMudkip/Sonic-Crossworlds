@@ -228,11 +228,163 @@ function renderPlayerDatalist() {
   list.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
 }
 
+/* ---------- Track Records (hall of fame — fastest ever per track) ---------- */
+function renderRecords() {
+  const best = computeBestTimes(activeRaces());
+  const trackRankings = computeTrackRankings(best);
+  const container = document.getElementById("records-list");
+  const empty = document.getElementById("records-empty");
+  container.innerHTML = "";
+
+  const activeTracks = ALL_TRACKS.filter((t) => trackRankings[t]);
+  if (activeTracks.length === 0) {
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+
+  for (const track of activeTracks) {
+    const holders = trackRankings[track].filter((e) => e.rank === 1);
+    const names = holders.map((h) => escapeHtml(h.player)).join(" & ");
+    const row = document.createElement("div");
+    row.className = "record-row";
+    row.innerHTML = `
+      <span class="record-row__track">${escapeHtml(track)}</span>
+      <span class="record-row__holder">${names}</span>
+      <span class="record-row__time">${formatSeconds(holders[0].seconds)}</span>
+    `;
+    container.appendChild(row);
+  }
+}
+
+/* ---------- Time Trend chart (per driver, per track) ---------- */
+let trendChartInstance = null;
+
+function renderTrendControls() {
+  const playerSelect = document.getElementById("trend-player");
+  const trackSelect = document.getElementById("trend-track");
+
+  const players = [...new Set(activeRaces().map((r) => r.player))].sort();
+  const prevPlayer = playerSelect.value;
+  playerSelect.innerHTML = players
+    .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+    .join("");
+  if (players.includes(prevPlayer)) {
+    playerSelect.value = prevPlayer;
+  } else if (players.length) {
+    playerSelect.value = players[0];
+  }
+
+  updateTrendTrackOptions();
+}
+
+function updateTrendTrackOptions() {
+  const playerSelect = document.getElementById("trend-player");
+  const trackSelect = document.getElementById("trend-track");
+  const player = playerSelect.value;
+
+  const tracks = [
+    ...new Set(activeRaces().filter((r) => r.player === player).map((r) => r.track)),
+  ].sort();
+  const prevTrack = trackSelect.value;
+  trackSelect.innerHTML = tracks
+    .map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`)
+    .join("");
+  if (tracks.includes(prevTrack)) {
+    trackSelect.value = prevTrack;
+  } else if (tracks.length) {
+    trackSelect.value = tracks[0];
+  }
+}
+
+function renderTrendChart() {
+  const playerSelect = document.getElementById("trend-player");
+  const trackSelect = document.getElementById("trend-track");
+  const canvas = document.getElementById("trend-chart");
+  const empty = document.getElementById("trend-empty");
+
+  const player = playerSelect.value;
+  const track = trackSelect.value;
+
+  const entries = !player || !track
+    ? []
+    : activeRaces()
+        .filter((r) => r.player === player && r.track === track)
+        .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+
+  if (entries.length === 0) {
+    empty.hidden = false;
+    canvas.hidden = true;
+    if (trendChartInstance) {
+      trendChartInstance.destroy();
+      trendChartInstance = null;
+    }
+    return;
+  }
+  empty.hidden = true;
+  canvas.hidden = false;
+
+  const labels = entries.map((e) => e.date || "");
+  const data = entries.map((e) => e.seconds);
+  const accent = getComputedStyle(document.body).getPropertyValue("--cyan").trim() || "#29f1ff";
+
+  if (trendChartInstance) trendChartInstance.destroy();
+
+  trendChartInstance = new Chart(canvas.getContext("2d"), {
+    type: "line",
+    data: {
+      labels,
+      datasets: [
+        {
+          label: `${player} — ${track}`,
+          data,
+          borderColor: accent,
+          backgroundColor: accent,
+          tension: 0.25,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => formatSeconds(ctx.parsed.y),
+          },
+        },
+      },
+      scales: {
+        y: {
+          ticks: { color: "#9694c4", callback: (val) => formatSeconds(val) },
+          grid: { color: "rgba(255,255,255,0.06)" },
+        },
+        x: {
+          ticks: { color: "#9694c4" },
+          grid: { display: false },
+        },
+      },
+    },
+  });
+}
+
+document.getElementById("trend-player").addEventListener("change", () => {
+  updateTrendTrackOptions();
+  renderTrendChart();
+});
+document.getElementById("trend-track").addEventListener("change", renderTrendChart);
+
 function renderAll() {
   renderLeaderboard();
   renderTrackRankings(document.getElementById("track-search").value);
   renderLog();
   renderPlayerDatalist();
+  renderRecords();
+  renderTrendControls();
+  renderTrendChart();
 }
 
 function escapeHtml(str) {

@@ -60,6 +60,7 @@
   <nav class="tabs" role="tablist" aria-label="Views">
     <button class="tab is-active" role="tab" aria-selected="true" data-tab="leaderboard">Leaderboard</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="tracks">Track Rankings</button>
+    <button class="tab" role="tab" aria-selected="false" data-tab="insights">Trends &amp; Records</button>
     <button class="tab" role="tab" aria-selected="false" data-tab="log">Race Log</button>
   </nav>
 
@@ -82,6 +83,37 @@
     <input id="track-search" class="track-search" type="search" placeholder="Filter tracks…" />
     <div id="tracks-list" class="tracks-list"></div>
     <p id="tracks-empty" class="empty-state" hidden>No races logged yet.</p>
+  </section>
+
+  <!-- TRENDS & RECORDS -->
+  <section id="panel-insights" class="panel" role="tabpanel" hidden>
+    <div class="panel__head">
+      <h2>Track Records</h2>
+      <p class="panel__sub">The single fastest time ever logged on each track, in the current mode.</p>
+    </div>
+    <div id="records-list" class="records-list"></div>
+    <p id="records-empty" class="empty-state" hidden>No races logged yet.</p>
+
+    <hr class="insights-divider" />
+
+    <div class="panel__head">
+      <h2>Time Trend</h2>
+      <p class="panel__sub">See how a driver's time on a specific track has changed across every attempt they've logged.</p>
+    </div>
+    <div class="trend-controls">
+      <div class="trend-field">
+        <label for="trend-player">Driver</label>
+        <select id="trend-player"></select>
+      </div>
+      <div class="trend-field">
+        <label for="trend-track">Track</label>
+        <select id="trend-track"></select>
+      </div>
+    </div>
+    <div class="trend-chart-wrap">
+      <canvas id="trend-chart"></canvas>
+    </div>
+    <p id="trend-empty" class="empty-state" hidden>Log at least one time for a driver and track to see a trend.</p>
   </section>
 
   <!-- RACE LOG -->
@@ -109,6 +141,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
 <script src="tracks.js"></script>
 <script type="module" src="firebase-config.js"></script>
 <script type="module" src="app.js"></script>
