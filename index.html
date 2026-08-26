@@ -15,12 +15,18 @@
 
 <header class="topbar">
   <div class="topbar__inner">
-    <span class="topbar__mark">◈</span>
+    <span class="topbar__mark" id="topbar-mark">◈</span>
     <h1 class="topbar__title">CrossWorlds Leaderboard</h1>
   </div>
 </header>
 
 <main class="page">
+
+  <!-- MODE TOGGLE: Regular vs Super Sonic (fully separate data) -->
+  <div class="mode-toggle" role="tablist" aria-label="Race mode">
+    <button class="mode-btn is-active" type="button" data-mode="regular" role="tab" aria-selected="true">Regular</button>
+    <button class="mode-btn" type="button" data-mode="super" role="tab" aria-selected="false">Super Sonic</button>
+  </div>
 
   <!-- HERO: quick log action -->
   <section class="hero" aria-label="Log a race">
@@ -46,6 +52,7 @@
         <span>Log time</span>
       </button>
     </form>
+    <p class="hero__hint">Logging to: <strong id="mode-hint">Regular</strong></p>
     <p id="form-error" class="hero__error" role="alert"></p>
   </section>
 
@@ -102,8 +109,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="tracks.js"></script>
 <script type="module" src="firebase-config.js"></script>
 <script type="module" src="app.js"></script>

@@ -6,11 +6,17 @@ site, backed by a free Firestore database.
 
 ## What it does
 
-- **Leaderboard** — everyone's average rank across every track they've raced (lower is better).
-- **Track Rankings** — per-track breakdown of who's fastest, with each driver's best time.
-- **Race Log** — full history of every logged race. You never need to delete an old
-  time when someone sets a new one — only each driver's best time per track counts
-  toward rankings, so old entries just sit there as history.
+- **Regular / Super Sonic toggle** — a switch at the top of the page selects which
+  mode you're viewing and logging to. Each mode has its own completely separate
+  data: its own race log, its own track rankings, and its own leaderboard. Times
+  from one mode never affect the other.
+- **Leaderboard** — everyone's average rank across every track they've raced in the
+  selected mode (lower is better).
+- **Track Rankings** — per-track breakdown of who's fastest, with each driver's best
+  time, for the selected mode.
+- **Race Log** — full history of every logged race in the selected mode. You never
+  need to delete an old time when someone sets a new one — only each driver's best
+  time per track counts toward rankings, so old entries just sit there as history.
 
 ## 1. Create a free Firebase project
 
@@ -40,9 +46,16 @@ site, backed by a free Firestore database.
        match /races/{raceId} {
          allow read, write: if true;
        }
+       match /superSonicRaces/{raceId} {
+         allow read, write: if true;
+       }
      }
    }
    ```
+
+   If you already published rules that only cover `races`, go back to the
+   **Rules** tab and add the `superSonicRaces` block above, then **Publish**
+   again — otherwise Super Sonic times will fail to save.
 
    This keeps things simple (no login system) since it's meant for a small group of
    friends. Anyone with the site's URL can add or delete race times — that's the

@@ -4,6 +4,7 @@
   --surface-alt: #1e1e52;
   --line: #2c2c66;
   --cyan: #29f1ff;
+  --cyan-dark: #1aa8c9;
   --magenta: #ff3e9a;
   --gold: #ffc53d;
   --silver: #c7c9e6;
@@ -53,6 +54,55 @@ body {
 }
 
 .topbar, .page, .foot { position: relative; z-index: 1; }
+
+/* ---------- Super Sonic mode reskin ----------
+   Overriding --cyan/--cyan-dark on body cascades to every element that
+   references var(--cyan) throughout the page, since custom properties
+   inherit — no need to touch individual component rules. */
+body.mode-super {
+  --cyan: #ffd23d;
+  --cyan-dark: #c98a1a;
+}
+body.mode-super .warp-bg {
+  background:
+    radial-gradient(ellipse 60% 40% at 15% -10%, rgba(255, 210, 61, 0.18), transparent 60%),
+    radial-gradient(ellipse 50% 35% at 100% 10%, rgba(255, 62, 154, 0.14), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 50% 120%, rgba(255, 210, 61, 0.08), transparent 60%);
+}
+
+/* ---------- Mode toggle ---------- */
+.mode-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  margin-bottom: 22px;
+}
+.mode-btn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  padding: 8px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.mode-btn:hover { color: var(--text); }
+.mode-btn.is-active {
+  background: var(--cyan);
+  color: #1a1500;
+}
+.mode-btn:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
 
 /* ---------- Topbar ---------- */
 .topbar {
@@ -137,7 +187,7 @@ body {
   font-weight: 700;
   letter-spacing: 0.03em;
   font-size: 15px;
-  background: linear-gradient(135deg, var(--cyan), #1aa8c9);
+  background: linear-gradient(135deg, var(--cyan), var(--cyan-dark));
   color: #04262b;
   border: none;
   border-radius: 8px;
@@ -149,8 +199,19 @@ body {
 .hero__submit:hover { transform: translateY(-1px); box-shadow: 0 6px 20px -6px rgba(41, 241, 255, 0.5); }
 .hero__submit:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
 
-.hero__error {
+.hero__hint {
   margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.hero__hint strong {
+  color: var(--cyan);
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+
+.hero__error {
+  margin: 4px 2px 0;
   min-height: 18px;
   font-size: 13px;
   color: var(--magenta);

@@ -11,9 +11,22 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 /* ---------- Firebase setup ---------- */
-const racesRef = collection(db, "races");
+// Two fully separate collections — Regular and Super Sonic never mix.
+const COLLECTIONS = {
+  regular: "races",
+  super: "superSonicRaces",
+};
+const refs = {
+  regular: collection(db, COLLECTIONS.regular),
+  super: collection(db, COLLECTIONS.super),
+};
 
-let races = []; // live in-memory copy of every race document
+let currentMode = "regular"; // "regular" | "super"
+const raceData = { regular: [], super: [] }; // live in-memory copy per mode
+
+function activeRaces() {
+  return raceData[currentMode];
+}
 
 /* ---------- Time parsing / formatting ---------- */
 // Accepts "M:SS.mmm" (minutes, colon, seconds, optional decimal ms).
@@ -49,7 +62,6 @@ function computeBestTimes(raceList) {
 
 // Standard competition ranking (ties share a rank; next rank skips accordingly).
 function rankTrack(entries) {
-  // entries: [{player, seconds}], sorted ascending by seconds
   const sorted = [...entries].sort((a, b) => a.seconds - b.seconds);
   const ranked = [];
   let rank = 0;
@@ -67,7 +79,6 @@ function rankTrack(entries) {
 }
 
 function computeTrackRankings(best) {
-  // { [track]: [{player, seconds, rank}] }
   const byTrack = {};
   for (const player of Object.keys(best)) {
     for (const track of Object.keys(best[player])) {
@@ -83,7 +94,6 @@ function computeTrackRankings(best) {
 }
 
 function computeAverageRanks(trackRankings) {
-  // { [player]: { avg, tracksPlayed } }
   const totals = {};
   for (const track of Object.keys(trackRankings)) {
     for (const entry of trackRankings[track]) {
@@ -106,7 +116,7 @@ function computeAverageRanks(trackRankings) {
 const medalClass = (rank) => (rank === 1 ? "is-gold" : rank === 2 ? "is-silver" : rank === 3 ? "is-bronze" : "");
 
 function renderLeaderboard() {
-  const best = computeBestTimes(races);
+  const best = computeBestTimes(activeRaces());
   const trackRankings = computeTrackRankings(best);
   const avgRanks = computeAverageRanks(trackRankings);
 
@@ -137,7 +147,7 @@ function renderLeaderboard() {
 }
 
 function renderTrackRankings(filterText = "") {
-  const best = computeBestTimes(races);
+  const best = computeBestTimes(activeRaces());
   const trackRankings = computeTrackRankings(best);
   const container = document.getElementById("tracks-list");
   const empty = document.getElementById("tracks-empty");
@@ -190,7 +200,7 @@ function renderLog() {
   const empty = document.getElementById("log-empty");
   body.innerHTML = "";
 
-  const sorted = [...races].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const sorted = [...activeRaces()].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 
   if (sorted.length === 0) {
     empty.hidden = false;
@@ -213,7 +223,7 @@ function renderLog() {
 }
 
 function renderPlayerDatalist() {
-  const names = [...new Set(races.map((r) => r.player))].sort();
+  const names = [...new Set(activeRaces().map((r) => r.player))].sort();
   const list = document.getElementById("player-list");
   list.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join("");
 }
@@ -243,18 +253,39 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 2400);
 }
 
-/* ---------- Firestore sync ---------- */
-onSnapshot(
-  query(racesRef, orderBy("createdAt", "desc")),
-  (snapshot) => {
-    races = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-    renderAll();
-  },
-  (err) => {
-    console.error(err);
-    showToast("Couldn't connect — check firebase-config.js");
-  }
-);
+/* ---------- Firestore sync (both collections listen at all times, so
+   switching modes is instant with no extra load) ---------- */
+for (const mode of Object.keys(refs)) {
+  onSnapshot(
+    query(refs[mode], orderBy("createdAt", "desc")),
+    (snapshot) => {
+      raceData[mode] = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (mode === currentMode) renderAll();
+    },
+    (err) => {
+      console.error(err);
+      showToast("Couldn't connect — check firebase-config.js");
+    }
+  );
+}
+
+/* ---------- Mode toggle ---------- */
+function setMode(mode) {
+  currentMode = mode;
+  document.body.classList.toggle("mode-super", mode === "super");
+  document.getElementById("topbar-mark").textContent = mode === "super" ? "★" : "◈";
+  document.getElementById("mode-hint").textContent = mode === "super" ? "Super Sonic" : "Regular";
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    const isActive = btn.dataset.mode === mode;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-selected", String(isActive));
+  });
+  renderAll();
+}
+
+document.querySelectorAll(".mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setMode(btn.dataset.mode));
+});
 
 /* ---------- Form: populate track select ---------- */
 const trackSelect = document.getElementById("f-track");
@@ -299,7 +330,7 @@ document.getElementById("race-form").addEventListener("submit", async (e) => {
   submitBtn.disabled = true;
 
   try {
-    await addDoc(racesRef, {
+    await addDoc(refs[currentMode], {
       player,
       track,
       timeText,
@@ -310,7 +341,7 @@ document.getElementById("race-form").addEventListener("submit", async (e) => {
     });
     form.reset();
     document.getElementById("f-date").valueAsDate = new Date();
-    showToast(`Logged ${player} — ${track} — ${timeText}`);
+    showToast(`Logged ${player} — ${track} — ${timeText} (${currentMode === "super" ? "Super Sonic" : "Regular"})`);
   } catch (err) {
     console.error(err);
     errorEl.textContent = "Couldn't save — check your Firebase setup in firebase-config.js";
@@ -326,7 +357,7 @@ document.getElementById("log-body").addEventListener("click", async (e) => {
   const id = btn.dataset.id;
   if (!confirm("Delete this race entry? This can't be undone.")) return;
   try {
-    await deleteDoc(doc(db, "races", id));
+    await deleteDoc(doc(db, COLLECTIONS[currentMode], id));
     showToast("Entry deleted");
   } catch (err) {
     console.error(err);
