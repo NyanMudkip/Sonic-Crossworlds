@@ -257,25 +257,56 @@ function renderRecords() {
   }
 }
 
-/* ---------- Time Trend chart (per driver, per track) ---------- */
+/* ---------- Time Trend chart (per driver, or overall track record) ---------- */
 let trendChartInstance = null;
+let trendMode = "player"; // "player" | "overall"
+
+function setTrendMode(mode) {
+  trendMode = mode;
+  document.querySelectorAll(".trend-mode-btn").forEach((btn) => {
+    const isActive = btn.dataset.trendMode === mode;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-selected", String(isActive));
+  });
+  document.getElementById("trend-player-field").hidden = mode === "overall";
+  renderTrendControls();
+  renderTrendChart();
+}
+
+document.querySelectorAll(".trend-mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => setTrendMode(btn.dataset.trendMode));
+});
 
 function renderTrendControls() {
-  const playerSelect = document.getElementById("trend-player");
   const trackSelect = document.getElementById("trend-track");
 
-  const players = [...new Set(activeRaces().map((r) => r.player))].sort();
-  const prevPlayer = playerSelect.value;
-  playerSelect.innerHTML = players
-    .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
-    .join("");
-  if (players.includes(prevPlayer)) {
-    playerSelect.value = prevPlayer;
-  } else if (players.length) {
-    playerSelect.value = players[0];
+  if (trendMode === "player") {
+    const playerSelect = document.getElementById("trend-player");
+    const players = [...new Set(activeRaces().map((r) => r.player))].sort();
+    const prevPlayer = playerSelect.value;
+    playerSelect.innerHTML = players
+      .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+      .join("");
+    if (players.includes(prevPlayer)) {
+      playerSelect.value = prevPlayer;
+    } else if (players.length) {
+      playerSelect.value = players[0];
+    }
+    updateTrendTrackOptions();
+  } else {
+    // Overall mode: track list isn't tied to any one driver — show every
+    // track that has at least one logged time in the current mode.
+    const tracksWithData = ALL_TRACKS.filter((t) => activeRaces().some((r) => r.track === t));
+    const prevTrack = trackSelect.value;
+    trackSelect.innerHTML = tracksWithData
+      .map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`)
+      .join("");
+    if (tracksWithData.includes(prevTrack)) {
+      trackSelect.value = prevTrack;
+    } else if (tracksWithData.length) {
+      trackSelect.value = tracksWithData[0];
+    }
   }
-
-  updateTrendTrackOptions();
 }
 
 function updateTrendTrackOptions() {
@@ -298,8 +329,6 @@ function updateTrendTrackOptions() {
 }
 
 function renderTrendChart() {
-  const playerSelect = document.getElementById("trend-player");
-  const trackSelect = document.getElementById("trend-track");
   const canvas = document.getElementById("trend-chart");
   const empty = document.getElementById("trend-empty");
 
@@ -310,18 +339,33 @@ function renderTrendChart() {
     return;
   }
 
-  const player = playerSelect.value;
-  const track = trackSelect.value;
+  const track = document.getElementById("trend-track").value;
+  let chronological = [];
+  let datasetLabel = "";
+  let emptyMessage = "";
 
-  const chronological = !player || !track
-    ? []
-    : activeRaces()
-        .filter((r) => r.player === player && r.track === track)
-        .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  if (trendMode === "player") {
+    const player = document.getElementById("trend-player").value;
+    chronological = !player || !track
+      ? []
+      : activeRaces()
+          .filter((r) => r.player === player && r.track === track)
+          .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    datasetLabel = `${player} — ${track}`;
+    emptyMessage = "Log at least one time for a driver and track to see a trend.";
+  } else {
+    chronological = !track
+      ? []
+      : activeRaces()
+          .filter((r) => r.track === track)
+          .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    datasetLabel = `${track} — Track Record`;
+    emptyMessage = "Log at least one time on this track to see the record progression.";
+  }
 
-  // Only keep points where a new personal best was actually set — a slower
-  // attempt sandwiched between two good ones would otherwise make the line
-  // zig-zag instead of reading as a clean improvement curve.
+  // Only keep points where a new best was actually set — a slower attempt
+  // sandwiched between two good ones would otherwise make the line zig-zag
+  // instead of reading as a clean improvement curve.
   const entries = [];
   let bestSoFar = Infinity;
   for (const e of chronological) {
@@ -333,7 +377,7 @@ function renderTrendChart() {
 
   if (entries.length === 0) {
     empty.hidden = false;
-    empty.textContent = "Log at least one time for a driver and track to see a trend.";
+    empty.textContent = emptyMessage;
     canvas.hidden = true;
     if (trendChartInstance) {
       trendChartInstance.destroy();
@@ -356,7 +400,7 @@ function renderTrendChart() {
       labels,
       datasets: [
         {
-          label: `${player} — ${track}`,
+          label: datasetLabel,
           data,
           borderColor: accent,
           backgroundColor: accent,
@@ -373,7 +417,10 @@ function renderTrendChart() {
         legend: { display: false },
         tooltip: {
           callbacks: {
-            label: (ctx) => formatSeconds(ctx.parsed.y),
+            label: (ctx) => {
+              const timeStr = formatSeconds(ctx.parsed.y);
+              return trendMode === "overall" ? `${entries[ctx.dataIndex].player} — ${timeStr}` : timeStr;
+            },
           },
         },
       },

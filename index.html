@@ -98,10 +98,14 @@
 
     <div class="panel__head">
       <h2>Time Trend</h2>
-      <p class="panel__sub">See how a driver's personal best on a track has improved over time. Only new bests are plotted — slower attempts in between are skipped so the line reads as a clean improvement curve.</p>
+      <p class="panel__sub">See how a time has improved over the logged history — either one driver's personal bests on a track, or the overall track record regardless of who set it. Only new bests are plotted; slower attempts in between are skipped so the line reads as a clean improvement curve.</p>
+    </div>
+    <div class="trend-mode-toggle" role="tablist" aria-label="Trend view">
+      <button class="trend-mode-btn is-active" type="button" data-trend-mode="player" role="tab" aria-selected="true">By Driver</button>
+      <button class="trend-mode-btn" type="button" data-trend-mode="overall" role="tab" aria-selected="false">Track Record</button>
     </div>
     <div class="trend-controls">
-      <div class="trend-field">
+      <div class="trend-field" id="trend-player-field">
         <label for="trend-player">Driver</label>
         <select id="trend-player"></select>
       </div>

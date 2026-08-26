@@ -414,6 +414,40 @@ body.mode-super .warp-bg {
 }
 
 /* ---------- Time Trend ---------- */
+/* ---------- Time Trend ---------- */
+.trend-mode-toggle {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  margin-bottom: 16px;
+}
+.trend-mode-btn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  padding: 7px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.trend-mode-btn:hover { color: var(--text); }
+.trend-mode-btn.is-active {
+  background: var(--cyan);
+  color: #1a1500;
+}
+.trend-mode-btn:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
 .trend-controls {
   display: flex;
   gap: 14px;
