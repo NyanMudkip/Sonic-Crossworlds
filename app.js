@@ -313,11 +313,23 @@ function renderTrendChart() {
   const player = playerSelect.value;
   const track = trackSelect.value;
 
-  const entries = !player || !track
+  const chronological = !player || !track
     ? []
     : activeRaces()
         .filter((r) => r.player === player && r.track === track)
         .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+
+  // Only keep points where a new personal best was actually set — a slower
+  // attempt sandwiched between two good ones would otherwise make the line
+  // zig-zag instead of reading as a clean improvement curve.
+  const entries = [];
+  let bestSoFar = Infinity;
+  for (const e of chronological) {
+    if (e.seconds < bestSoFar) {
+      bestSoFar = e.seconds;
+      entries.push(e);
+    }
+  }
 
   if (entries.length === 0) {
     empty.hidden = false;
