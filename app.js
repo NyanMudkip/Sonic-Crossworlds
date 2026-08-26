@@ -303,6 +303,13 @@ function renderTrendChart() {
   const canvas = document.getElementById("trend-chart");
   const empty = document.getElementById("trend-empty");
 
+  if (typeof Chart === "undefined") {
+    empty.hidden = false;
+    empty.textContent = "Chart library failed to load — check your internet connection, or that an ad blocker isn't blocking cdn.jsdelivr.net.";
+    canvas.hidden = true;
+    return;
+  }
+
   const player = playerSelect.value;
   const track = trackSelect.value;
 
@@ -314,6 +321,7 @@ function renderTrendChart() {
 
   if (entries.length === 0) {
     empty.hidden = false;
+    empty.textContent = "Log at least one time for a driver and track to see a trend.";
     canvas.hidden = true;
     if (trendChartInstance) {
       trendChartInstance.destroy();
