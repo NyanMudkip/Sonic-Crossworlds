@@ -47,6 +47,22 @@ function formatSeconds(totalSeconds) {
   return `${m}:${sStr}`;
 }
 
+// Firestore's createdAt is a Timestamp once confirmed by the server; while a
+// write is still pending locally it can be null, so fall back to 0.
+function createdAtMillis(r) {
+  return r.createdAt && typeof r.createdAt.toMillis === "function" ? r.createdAt.toMillis() : 0;
+}
+
+// Sorts by the user-entered race date first (day precision), then by the
+// precise moment the entry was logged as a tiebreaker — so multiple records
+// set on the same day still come out in the right order instead of being
+// scrambled by Firestore's default descending query order.
+function chronologicalCompare(a, b) {
+  const dateCompare = (a.date || "").localeCompare(b.date || "");
+  if (dateCompare !== 0) return dateCompare;
+  return createdAtMillis(a) - createdAtMillis(b);
+}
+
 /* ---------- Ranking math ---------- */
 // Returns { [player]: { [track]: bestSeconds } }
 function computeBestTimes(raceList) {
@@ -200,7 +216,7 @@ function renderLog() {
   const empty = document.getElementById("log-empty");
   body.innerHTML = "";
 
-  const sorted = [...activeRaces()].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const sorted = [...activeRaces()].sort((a, b) => chronologicalCompare(b, a));
 
   if (sorted.length === 0) {
     empty.hidden = false;
@@ -350,7 +366,7 @@ function renderTrendChart() {
       ? []
       : activeRaces()
           .filter((r) => r.player === player && r.track === track)
-          .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+          .sort(chronologicalCompare);
     datasetLabel = `${player} — ${track}`;
     emptyMessage = "Log at least one time for a driver and track to see a trend.";
   } else {
@@ -358,14 +374,16 @@ function renderTrendChart() {
       ? []
       : activeRaces()
           .filter((r) => r.track === track)
-          .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+          .sort(chronologicalCompare);
     datasetLabel = `${track} — Track Record`;
     emptyMessage = "Log at least one time on this track to see the record progression.";
   }
 
   // Only keep points where a new best was actually set — a slower attempt
   // sandwiched between two good ones would otherwise make the line zig-zag
-  // instead of reading as a clean improvement curve.
+  // instead of reading as a clean improvement curve. Multiple improvements
+  // on the same calendar date are kept as separate points, as long as they
+  // were each faster than everything before them.
   const entries = [];
   let bestSoFar = Infinity;
   for (const e of chronological) {

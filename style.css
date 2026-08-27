@@ -455,6 +455,7 @@ body.mode-super .warp-bg {
   margin-bottom: 18px;
 }
 .trend-field { display: flex; flex-direction: column; gap: 6px; }
+.trend-field[hidden] { display: none; }
 .trend-field label {
   font-family: var(--font-display);
   font-size: 12px;
