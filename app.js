@@ -422,7 +422,7 @@ function renderTrendChart() {
           data,
           borderColor: accent,
           backgroundColor: accent,
-          tension: 0.25,
+          stepped: "after",
           pointRadius: 4,
           pointHoverRadius: 6,
         },
